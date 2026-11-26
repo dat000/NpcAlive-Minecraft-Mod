@@ -162,12 +162,8 @@ public class WorkAtStationGoal extends Goal {
 
         if (npc.level() instanceof ServerLevel serverLevel && npc.getValidWorkPos() != null) {
             BlockPos workPos = npc.getValidWorkPos();
-            long timeOfDay = serverLevel.getDefaultClockTime() % 24000;
-            ProfessionLogic logic = ProfessionRegistry.getLogic(npc.getProfession());
-
-            if (!isWorkTime(timeOfDay, logic)) {
-                npc.getNavigation().moveTo(workPos.getX() + 0.5D, workPos.getY(), workPos.getZ() + 0.5D, 1.2D);
-            }
+            // (Eliminado) Al acabar el turno se mandaba al NPC a caminar ENCIMA del bloque de trabajo,
+            // lo que provocaba el teletransporte de aiStep() y pisaba la navegación de otros goals.
 
             BlockPos target = getEffectiveTarget(workPos);
             serverLevel.destroyBlockProgress(npc.getId(), target, -1);

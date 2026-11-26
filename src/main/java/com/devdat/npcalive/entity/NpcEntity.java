@@ -169,6 +169,32 @@ public class NpcEntity extends PathfinderMob {
         return this.interactionPauseTimer > 0;
     }
 
+    // Los NPCs son persistentes (como los aldeanos): sin esto, PathfinderMob los
+    // eliminaba al alejarse el jugador más de 128 bloques (o aleatoriamente a +32).
+    @Override
+    public boolean removeWhenFarAway(double distSqr) {
+        return false;
+    }
+
+    // Al morir se suelta TODO el inventario (equipo + mochila). No llamamos a super:
+    // Mob solo soltaría el equipo con un 8.5% de probabilidad y dañándolo.
+    @Override
+    protected void dropCustomDeathLoot(net.minecraft.server.level.ServerLevel level, net.minecraft.world.damagesource.DamageSource source, boolean killedByPlayer) {
+    }
+
+    @Override
+    protected void dropEquipment(net.minecraft.server.level.ServerLevel level) {
+        super.dropEquipment(level);
+        // Si muere trabajando, devolvemos su ítem original en vez de la herramienta de trabajo
+        this.restoreOriginalHand();
+        for (int i = 0; i < this.inventory.getContainerSize(); i++) {
+            ItemStack stack = this.inventory.removeItemNoUpdate(i);
+            if (!stack.isEmpty()) {
+                this.spawnAtLocation(level, stack);
+            }
+        }
+    }
+
     @Override
     public InteractionResult mobInteract(Player player, InteractionHand hand) {
         ItemStack itemInHand = player.getItemInHand(hand);
@@ -196,6 +222,11 @@ public class NpcEntity extends PathfinderMob {
 
             return InteractionResult.SUCCESS;
         }
+        // En el cliente también consumimos la interacción para que no use el ítem de la mano
+        // (comer, colocar bloques...) mientras el servidor abre el diálogo.
+        if (this.level().isClientSide()) {
+            return InteractionResult.SUCCESS;
+        }
         return super.mobInteract(player, hand);
     }
 
@@ -219,7 +250,7 @@ public class NpcEntity extends PathfinderMob {
         this.setNpcTitle(nombreElegido);
 
         // 3. Variante visual aleatoria
-        int varianteAleatoria = this.random.nextInt(4);
+        int varianteAleatoria = this.random.nextInt(5); // Texturas npc_<genero>_0..4
         this.setNpcVariant(varianteAleatoria);
 
         if (!this.isFamily()) {
@@ -258,8 +289,20 @@ public class NpcEntity extends PathfinderMob {
         output.putBoolean("IsFamily", this.isFamily());
         output.putString("NpcProfession", this.getProfession().name());
 
+        // Si está trabajando, guardamos su ítem original en la mano en lugar de la herramienta
+        // temporal (si no, el ítem original se perdía al guardar/descargar el mundo).
+        ItemStack mainHandToSave = this.hasEquippedWorkTool
+                ? this.savedMainHandItem
+                : this.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND);
+
         // Guardar la mochila
-        net.minecraft.world.ContainerHelper.saveAllItems(output.child("NpcInventory"), this.inventory.getItems());
+        net.minecraft.core.NonNullList<ItemStack> inventoryToSave =
+                net.minecraft.core.NonNullList.withSize(this.inventory.getContainerSize(), ItemStack.EMPTY);
+        for (int i = 0; i < this.inventory.getContainerSize(); i++) {
+            inventoryToSave.set(i, this.inventory.getItem(i));
+        }
+        inventoryToSave.set(0, mainHandToSave);
+        net.minecraft.world.ContainerHelper.saveAllItems(output.child("NpcInventory"), inventoryToSave);
 
         // Guardar el equipamiento visual
         net.minecraft.core.NonNullList<net.minecraft.world.item.ItemStack> equipmentList =
@@ -268,7 +311,7 @@ public class NpcEntity extends PathfinderMob {
         equipmentList.set(1, this.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST));
         equipmentList.set(2, this.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.LEGS));
         equipmentList.set(3, this.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.FEET));
-        equipmentList.set(4, this.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND));
+        equipmentList.set(4, mainHandToSave);
         equipmentList.set(5, this.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND));
 
         net.minecraft.world.ContainerHelper.saveAllItems(output.child("NpcEquipment"), equipmentList);
@@ -306,7 +349,12 @@ public class NpcEntity extends PathfinderMob {
         super.readAdditionalSaveData(input);
         input.getString("NpcTitle").ifPresent(this::setNpcTitle);
         input.getInt("NpcVariant").ifPresent(this::setNpcVariant);
-        input.getInt("NpcGender").ifPresent(ordinal -> this.setNpcGender(NpcGender.values()[ordinal]));
+        input.getInt("NpcGender").ifPresent(ordinal -> {
+            NpcGender[] genders = NpcGender.values();
+            if (ordinal >= 0 && ordinal < genders.length) {
+                this.setNpcGender(genders[ordinal]);
+            }
+        });
         input.getInt("Friendship").ifPresent(this::setFriendship);
         input.getInt("NpcBehavior").ifPresent(ordinal -> {
             NpcBehavior[] behaviors = NpcBehavior.values();
@@ -695,6 +743,10 @@ public class NpcEntity extends PathfinderMob {
             this.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, workTool.copy());
             hasEquippedWorkTool = true;
         }
+    }
+
+    public boolean isWorkToolEquipped() {
+        return this.hasEquippedWorkTool;
     }
 
     public void restoreOriginalHand() {

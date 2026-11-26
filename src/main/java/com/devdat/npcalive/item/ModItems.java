@@ -10,7 +10,6 @@ public class ModItems {
     public static final DeferredRegister.Items ITEMS =
             DeferredRegister.createItems(NpcAlive.MOD_ID);
 
-    // Fíjate en el tercer parámetro: usamos una lambda 'p -> p.stacksTo(1)'
     public static final DeferredItem<Item> PROFESSION_DEBUGGER = ITEMS.registerItem(
             "profession_debugger",
             ProfessionDebuggerItem::new,
@@ -25,6 +24,10 @@ public class ModItems {
 
     public static final DeferredItem<Item> FRIENDSHIP_DEBUGGER = ITEMS.registerItem(
             "friendship_debugger", FriendshipDebuggerItem::new, p -> p.stacksTo(1));
+
+    // Corregido: nombre en minúsculas y apuntando a NpcBabyItem::new
+    public static final DeferredItem<Item> BABY_ITEM = ITEMS.registerItem(
+            "npc_baby_item", NpcBabyItem::new, p -> p.stacksTo(1));
 
     public static void register(IEventBus eventBus) {
         ITEMS.register(eventBus);

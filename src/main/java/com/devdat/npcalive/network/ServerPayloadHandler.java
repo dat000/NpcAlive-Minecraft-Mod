@@ -11,12 +11,19 @@ import net.minecraft.world.level.block.BedBlock;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public class ServerPayloadHandler {
+    private static final double MAX_ACTION_DISTANCE_SQR = 16.0D * 16.0D;
 
     public static void handlePerformNpcAction(PerformNpcActionPacket payload, IPayloadContext context) {
         if (context.player() instanceof ServerPlayer serverPlayer) {
             Entity entity = serverPlayer.level().getEntity(payload.entityId());
 
             if (entity instanceof NpcEntity npc) {
+                // El servidor no puede confiar en el cliente: sin esto, cualquier cliente podía
+                // casarse, abrir el inventario, etc. de un NPC a cualquier distancia o ya muerto.
+                if (!npc.isAlive() || serverPlayer.distanceToSqr(npc) > MAX_ACTION_DISTANCE_SQR) {
+                    serverPlayer.sendSystemMessage(Component.literal("Estás demasiado lejos de " + npc.getNpcTitle() + "."));
+                    return;
+                }
                 switch (payload.actionName()) {
                     case "FOLLOW" -> handleToggleFollow(serverPlayer, npc);
                     case "GREET" -> handleGreet(serverPlayer, npc);
@@ -156,8 +163,17 @@ public class ServerPayloadHandler {
         BlockPos foundBed = null;
         for (BlockPos bp : BlockPos.betweenClosed(
                 currentPos.offset(-2, -1, -2), currentPos.offset(2, 1, 2))) {
-            if (level.getBlockState(bp).getBlock() instanceof BedBlock) {
-                foundBed = bp.immutable();
+            net.minecraft.world.level.block.state.BlockState state = level.getBlockState(bp);
+            if (state.getBlock() instanceof BedBlock) {
+                // Guardamos siempre la CABECERA: si se guardaba el pie, SleepInBedGoal podía
+                // terminar eligiendo la cabecera de una cama vecina.
+                BlockPos headPos = state.getValue(BedBlock.PART) == net.minecraft.world.level.block.state.properties.BedPart.HEAD
+                        ? bp.immutable()
+                        : bp.relative(state.getValue(BedBlock.FACING)).immutable();
+                if (npc.isBedTaken(headPos)) {
+                    continue; // Cama ya reclamada por otro NPC
+                }
+                foundBed = headPos;
                 break;
             }
         }

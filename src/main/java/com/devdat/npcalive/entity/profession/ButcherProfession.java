@@ -98,7 +98,9 @@ public class ButcherProfession implements ProfessionLogic {
             BlockPos effectPos = smoker != null ? smoker : workPos;
             npc.swing(InteractionHand.MAIN_HAND, true);
 
-            if (serverLevel.getGameTime() % 200 == 0) {
+            // performWork se llama cada ~80 ticks y nunca coincidía con "getGameTime() % 200 == 0":
+            // la recompensa casi nunca salía. Un 40% por ciclo equivale a ~1 recompensa cada 200 ticks.
+            if (serverLevel.getRandom().nextFloat() < 0.4F) {
                 giveButcherReward(npc, serverLevel, effectPos);
             }
         }

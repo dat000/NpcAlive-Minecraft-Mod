@@ -49,8 +49,6 @@ public class LibrarianProfession implements ProfessionLogic {
         SimpleContainer inventory = npc.getInventory();
         if (handleChestTick(serverLevel, targetPos, inventory, workTimer, npc)) return;
 
-        // Sostiene un libro en la mano para leer
-        npc.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BOOK));
 
         // Fija la mirada en el atril
         npc.getLookControl().setLookAt(workPos.getX() + 0.5D, workPos.getY() + 1.0D, workPos.getZ() + 0.5D, 30.0F, 30.0F);

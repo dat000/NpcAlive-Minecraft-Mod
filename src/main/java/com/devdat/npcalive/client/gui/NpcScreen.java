@@ -12,7 +12,9 @@ public class NpcScreen extends AbstractContainerScreen<NpcMenu> {
     private final int panelHeight = 181;
 
     public NpcScreen(NpcMenu menu, Inventory playerInventory, Component title) {
-        super(menu, playerInventory, title);
+        // imageHeight debe cubrir todo el panel: con el valor por defecto (166) los clics en la
+        // mitad inferior de la hotbar contaban como "fuera de la ventana" y tiraban el ítem.
+        super(menu, playerInventory, title, 176, 181);
         this.inventoryLabelY = 90;
         this.titleLabelY = 3;
     }
@@ -41,9 +43,9 @@ public class NpcScreen extends AbstractContainerScreen<NpcMenu> {
         drawSlotBackground(graphics, x + 26, y + 50);
 
         //  Mochila del NPC
-        for (int i = 0; i < 2; ++i) {
-            for (int j = 0; j < 4; ++j) {
-                drawSlotBackground(graphics, x + 80 + (j * 18), y + 32 + (i * 18));
+        for (int i = 0; i < NpcMenu.BACKPACK_ROWS; ++i) {
+            for (int j = 0; j < NpcMenu.BACKPACK_COLUMNS; ++j) {
+                drawSlotBackground(graphics, x + 46 + (j * 18), y + 18 + (i * 18));
             }
         }
 

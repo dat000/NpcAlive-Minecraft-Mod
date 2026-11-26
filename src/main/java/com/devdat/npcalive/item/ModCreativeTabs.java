@@ -24,9 +24,10 @@ public class ModCreativeTabs {
                     //items dentro
                     .displayItems((parameters, output) -> {
                         output.accept(ModItems.PROFESSION_DEBUGGER.get());
-                        output.accept(ModItems.FAMILY_DEBUGGER.get());    // Nuevo
-                        output.accept(ModItems.SPOUSE_DEBUGGER.get());    // Nuevo
-                        output.accept(ModItems.FRIENDSHIP_DEBUGGER.get());// Nuevo
+                        output.accept(ModItems.FAMILY_DEBUGGER.get());
+                        output.accept(ModItems.SPOUSE_DEBUGGER.get());
+                        output.accept(ModItems.FRIENDSHIP_DEBUGGER.get());
+                        output.accept(ModItems.BABY_ITEM.get());// Nuevo
                     })
                     .build()
     );

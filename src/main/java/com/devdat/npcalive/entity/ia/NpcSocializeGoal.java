@@ -14,6 +14,12 @@ public class NpcSocializeGoal extends Goal {
     private NpcEntity targetNpc;
     private int interactTimer;
     private int cooldown;
+    // Límite de tiempo para llegar al objetivo: si es inalcanzable, el goal ya no se queda colgado
+    private int approachTimer;
+    private static final int MAX_APPROACH_TICKS = 200;
+
+    // Poner a true para ver los mensajes de depuración en el chat (antes spameaba a todos los jugadores cercanos)
+    private static final boolean DEBUG = false;
 
     public NpcSocializeGoal(NpcEntity npc) {
         this.npc = npc;
@@ -23,6 +29,7 @@ public class NpcSocializeGoal extends Goal {
 
     // Metodo para enviar mensajes de depuración directamente al chat del juego a jugadores cercanos
     private void debugChat(String message) {
+        if (!DEBUG) return;
         if (this.npc.level() instanceof ServerLevel serverLevel && !serverLevel.isClientSide()) {
             Component component = Component.literal("§e[DEBUG-SOCIAL] §f" + message);
             for (ServerPlayer player : serverLevel.getEntitiesOfClass(
@@ -42,6 +49,12 @@ public class NpcSocializeGoal extends Goal {
             return false;
         }
 
+        // Solo socializa si está libre: antes un NPC en modo SEGUIR o ESPERAR (o durmiendo)
+        // abandonaba la orden para ir a charlar, ya que este goal tiene más prioridad.
+        if (this.npc.getBehavior() != NpcEntity.NpcBehavior.WANDER || this.npc.isInteracting() || this.npc.isSleeping()) {
+            return false;
+        }
+
         // 2. Probabilidad aleatoria de querer socializar (ej: 1 entre 40 ticks)
         if (this.npc.getRandom().nextInt(40) != 0) {
             return false;
@@ -51,7 +64,7 @@ public class NpcSocializeGoal extends Goal {
         List<NpcEntity> nearbyNpcs = this.npc.level().getEntitiesOfClass(
                 NpcEntity.class,
                 this.npc.getBoundingBox().inflate(10.0D),
-                e -> e != this.npc && e.isAlive()
+                e -> e != this.npc && e.isAlive() && !e.isSleeping()
         );
 
         if (nearbyNpcs.isEmpty()) {
@@ -66,7 +79,10 @@ public class NpcSocializeGoal extends Goal {
 
     @Override
     public boolean canContinueToUse() {
-        boolean canContinue = this.interactTimer > 0 && this.targetNpc != null && this.targetNpc.isAlive() && this.npc.distanceToSqr(this.targetNpc) < 256.0D;
+        boolean canContinue = this.interactTimer > 0 && this.approachTimer > 0
+                && this.npc.getBehavior() == NpcEntity.NpcBehavior.WANDER && !this.npc.isInteracting()
+                && this.targetNpc != null && this.targetNpc.isAlive() && !this.targetNpc.isSleeping()
+                && this.npc.distanceToSqr(this.targetNpc) < 256.0D;
         if (!canContinue && this.targetNpc != null) {
             debugChat("canContinueToUse cortado. Timer: " + this.interactTimer + ", DistanciaSq: " + this.npc.distanceToSqr(this.targetNpc));
         }
@@ -76,6 +92,7 @@ public class NpcSocializeGoal extends Goal {
     @Override
     public void start() {
         this.interactTimer = 80; // 80 ticks = 4 segundos de interacción
+        this.approachTimer = MAX_APPROACH_TICKS;
         debugChat("START: Iniciando Goal de socialización.");
     }
 
@@ -98,6 +115,7 @@ public class NpcSocializeGoal extends Goal {
 
         // Si están a más de 2 bloques (4.0D al cuadrado), caminar hacia él
         if (distance > 4.0D) {
+            this.approachTimer--;
             this.npc.getNavigation().moveTo(this.targetNpc, 0.6D); // 0.6D = Caminar tranquilo
         } else {
             // Si ya están cerca, se detienen a "charlar"

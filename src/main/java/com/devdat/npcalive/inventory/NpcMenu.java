@@ -15,6 +15,11 @@ public class NpcMenu extends AbstractContainerMenu {
     private final Container npcContainer;
     private final NpcEntity npc;
 
+    // 4 armadura + 2 manos + 21 mochila (índices 6..26 del inventario del NPC)
+    public static final int BACKPACK_COLUMNS = 7;
+    public static final int BACKPACK_ROWS = 3;
+    public static final int NPC_SLOT_COUNT = 6 + BACKPACK_COLUMNS * BACKPACK_ROWS;
+
     // Constructor para el cliente (lee el ID de la entidad enviado desde el servidor)
     public NpcMenu(int containerId, Inventory playerInventory, FriendlyByteBuf extraData) {
         this(containerId, playerInventory, getEntityFromBuffer(playerInventory, extraData));
@@ -30,9 +35,9 @@ public class NpcMenu extends AbstractContainerMenu {
     public NpcMenu(int containerId, Inventory playerInventory, NpcEntity npc) {
         super(ModMenuTypes.NPC_MENU.get(), containerId);
         this.npc = npc;
-        this.npcContainer = npc != null ? npc.getInventory() : new SimpleContainer(15);
+        this.npcContainer = npc != null ? npc.getInventory() : new SimpleContainer(NPC_SLOT_COUNT);
 
-        checkContainerSize(this.npcContainer, 15);
+        checkContainerSize(this.npcContainer, NPC_SLOT_COUNT);
         this.npcContainer.startOpen(playerInventory.player);
 
         // 1. Slots de Armadura (HEAD=1, CHEST=2, LEGS=3, FEET=4)
@@ -58,13 +63,26 @@ public class NpcMenu extends AbstractContainerMenu {
         }
 
         // 2. Arma principal y secundaria (Índices 0 y 5)
-        this.addSlot(new Slot(npcContainer, 0, 26, 32)); // Mainhand
+        // Mientras trabaja, la mano principal tiene una herramienta temporal: se bloquea
+        // para evitar duplicarla o que el ítem original se pierda al restaurarse.
+        this.addSlot(new Slot(npcContainer, 0, 26, 32) { // Mainhand
+            @Override
+            public boolean mayPickup(Player player) {
+                return !isNpcUsingWorkTool() && super.mayPickup(player);
+            }
+
+            @Override
+            public boolean mayPlace(ItemStack stack) {
+                return !isNpcUsingWorkTool() && super.mayPlace(stack);
+            }
+        });
         this.addSlot(new Slot(npcContainer, 5, 26, 50)); // Offhand
 
-        // 3. Inventario extra del NPC (Mochila de 2x4, desde el índice 6)
-        for (int i = 0; i < 2; ++i) {
-            for (int j = 0; j < 4; ++j) {
-                this.addSlot(new Slot(npcContainer, 6 + j + (i * 4), 80 + (j * 18), 32 + (i * 18)));
+        // 3. Mochila del NPC (7x3, índices 6..26). Antes solo se mostraban 8 de los 21 slots
+        //    que usan las profesiones, dejando ítems ocultos e inaccesibles.
+        for (int i = 0; i < BACKPACK_ROWS; ++i) {
+            for (int j = 0; j < BACKPACK_COLUMNS; ++j) {
+                this.addSlot(new Slot(npcContainer, 6 + j + (i * BACKPACK_COLUMNS), 46 + (j * 18), 18 + (i * 18)));
             }
         }
 
@@ -88,11 +106,12 @@ public class NpcMenu extends AbstractContainerMenu {
         if (slot != null && slot.hasItem()) {
             ItemStack itemstack1 = slot.getItem();
             itemstack = itemstack1.copy();
-            if (index < this.npcContainer.getContainerSize()) {
-                if (!this.moveItemStackTo(itemstack1, this.npcContainer.getContainerSize(), this.slots.size(), true)) {
+            // Se usa el número de slots del NPC en el menú, no el tamaño del contenedor
+            if (index < NPC_SLOT_COUNT) {
+                if (!this.moveItemStackTo(itemstack1, NPC_SLOT_COUNT, this.slots.size(), true)) {
                     return ItemStack.EMPTY;
                 }
-            } else if (!this.moveItemStackTo(itemstack1, 0, this.npcContainer.getContainerSize(), false)) {
+            } else if (!this.moveItemStackTo(itemstack1, 0, NPC_SLOT_COUNT, false)) {
                 return ItemStack.EMPTY;
             }
 
@@ -114,6 +133,10 @@ public class NpcMenu extends AbstractContainerMenu {
     public void removed(Player player) {
         super.removed(player);
         this.npcContainer.stopOpen(player);
+    }
+
+    private boolean isNpcUsingWorkTool() {
+        return this.npc != null && this.npc.isWorkToolEquipped();
     }
 
     public NpcEntity getNpc() {

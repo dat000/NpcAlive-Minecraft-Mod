@@ -123,7 +123,7 @@ public class TeleportGoal extends Goal {
     private void performSafePlayerTeleport(Player player) {
         var level = npc.level();
         Vec3 playerPos = player.position();
-        BlockPos targetPos = new BlockPos((int)playerPos.x, (int)playerPos.y, (int)playerPos.z);
+        BlockPos targetPos = BlockPos.containing(playerPos); // (int) truncaba mal en coordenadas negativas
 
         BlockPos groundPos = targetPos.below();
         BlockState groundState = level.getBlockState(groundPos);
@@ -185,7 +185,7 @@ public class TeleportGoal extends Goal {
             Vec3 dir = targetVec.subtract(npcPos).normalize();
             for (int dist = 5; dist >= 2; dist--) {
                 Vec3 interVec = npcPos.add(dir.scale(dist));
-                BlockPos checkPos = new BlockPos((int)interVec.x, (int)interVec.y, (int)interVec.z);
+                BlockPos checkPos = BlockPos.containing(interVec);
                 BlockPos groundCheck = findGroundNear(level, checkPos);
                 if (groundCheck != null) {
                     safeTargetPos = groundCheck;

@@ -75,8 +75,6 @@ public class FishermanProfession implements ProfessionLogic {
         SimpleContainer inventory = npc.getInventory();
         if (handleChestTick(serverLevel, targetPos, inventory, workTimer, npc)) return;
 
-        // Asegura que tenga la caña en la mano principal mientras trabaja
-        npc.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.FISHING_ROD));
 
         BlockPos waterPos = findNearbyWater(serverLevel, workPos, 5);
         BlockPos effectPos = waterPos != null ? waterPos : workPos;
@@ -107,8 +105,9 @@ public class FishermanProfession implements ProfessionLogic {
 
         npc.swing(InteractionHand.MAIN_HAND, true);
 
-        // Cooldown de 200 ticks (10 segundos) para la recompensa
-        if (serverLevel.getGameTime() % 200 == 0) {
+        // performWork se llama cada ~80 ticks y nunca coincidía con "getGameTime() % 200 == 0":
+        // la recompensa casi nunca salía. Un 40% por ciclo equivale a ~1 recompensa cada 200 ticks.
+        if (serverLevel.getRandom().nextFloat() < 0.4F) {
             giveFishermanReward(npc, serverLevel, effectPos);
         }
     }

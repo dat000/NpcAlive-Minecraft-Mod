@@ -17,6 +17,8 @@ public class SleepInBedGoal extends Goal {
     private final double speedModifier;
     private int noPathTicks = 0;
     private boolean hasTriedToSleep = false;
+    private int bedSearchCooldown = 0;
+    private static final int BED_SEARCH_COOLDOWN = 100; // evaluaciones (~10 s)
 
     public SleepInBedGoal(NpcEntity npc, double speedModifier) {
         this.npc = npc;
@@ -77,10 +79,33 @@ public class SleepInBedGoal extends Goal {
             return false;
         }
 
+        // Primero comprobamos la hora: antes se escaneaban ~4.000 bloques buscando cama
+        // en cada evaluación, incluso de día.
+        if (!(npc.level() instanceof net.minecraft.server.level.ServerLevel serverLevel)) {
+            return false;
+        }
+        long timeOfDay = serverLevel.getDefaultClockTime() % 24000;
+        boolean isNight = timeOfDay >= 13000 && timeOfDay < 23000;
+        if (!isNight) {
+            return false;
+        }
+
+        if (bedSearchCooldown > 0) {
+            bedSearchCooldown--;
+        }
+
         BlockPos currentHead = getBedHeadPos();
         if (currentHead == null || npc.isBedTaken(currentHead) || isAnotherNpcInBed(currentHead)) {
-            npc.setBedPos(null);
-            npc.searchAndAssignBed();
+            if (currentHead != null) {
+                npc.setBedPos(null);
+            }
+            if (bedSearchCooldown > 0) {
+                return false;
+            }
+            if (!npc.searchAndAssignBed()) {
+                bedSearchCooldown = BED_SEARCH_COOLDOWN;
+                return false;
+            }
         }
 
         BlockPos bedHead = getBedHeadPos();
@@ -93,13 +118,7 @@ public class SleepInBedGoal extends Goal {
             return false;
         }
 
-        if (npc.level() instanceof net.minecraft.server.level.ServerLevel serverLevel) {
-            long timeOfDay = serverLevel.getDefaultClockTime() % 24000;
-            boolean isNight = timeOfDay >= 13000 && timeOfDay < 23000;
-            return isNight;
-        }
-
-        return false;
+        return true;
     }
 
     @Override
